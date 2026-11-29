@@ -31,7 +31,7 @@
 
 .range-label,
 .range-count {
-  min-width: 4.5em;
+  min-width: 7em;
   text-align: center;
   font-weight: 600;
   font-variant-numeric: tabular-nums;

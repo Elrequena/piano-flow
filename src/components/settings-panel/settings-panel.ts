@@ -10,20 +10,20 @@ import {
 import { getOctaveColor } from '../../utils/color-utils.ts'
 import { h } from '../../utils/dom-utils.ts'
 import { ICONS } from '../../utils/icons.ts'
-import { NOTE_NAMES } from '../../utils/note-utils.ts'
+import { SOLFEGE_NAMES } from '../../utils/note-utils.ts'
 import './settings-panel.css'
 
 type SettingsChange = (next: AppSettings) => void
 
 const NOTATION_OPTIONS: ReadonlyArray<{ type: NotationType; label: string }> = [
-  { type: 'letters', label: 'Anglosajona (C D E…)' },
   { type: 'solfege', label: 'Solfeo (Do Re Mi…)' },
+  { type: 'letters', label: 'Anglosajona (C D E…)' },
   { type: 'scale-numbers', label: 'Grados de escala (1 2 3…)' },
   { type: 'custom', label: 'Personalizada' },
 ]
 
-function labeled(text: string, control: HTMLElement): HTMLLabelElement {
-  return h('label', { className: 'field' }, h('span', { text }), control)
+function labeled(text: string, control: HTMLElement, extraClass = ''): HTMLLabelElement {
+  return h('label', { className: `field ${extraClass}`.trim() }, h('span', { text }), control)
 }
 
 /** Label on the left, switch on the right. */
@@ -64,6 +64,7 @@ export class SettingsPanel {
   private readonly showOctaveInput = h('input', { attrs: { type: 'checkbox' } })
   private readonly customGrid = h('div', { className: 'custom-grid' })
   private readonly colorInputs = new Map<number, HTMLInputElement>()
+  private readonly colorItems = new Map<number, HTMLElement>()
   private readonly customInputs: HTMLInputElement[] = []
   private readonly resetButton = h('button', {
     text: 'Restablecer ajustes',
@@ -83,9 +84,14 @@ export class SettingsPanel {
         this.update((draft) => (draft.octaveColors[octave] = input.value)),
       )
       this.colorInputs.set(octave, input)
-      colorGrid.append(
-        h('label', { className: 'color-item' }, input, h('span', { text: `Oct. ${octave}` })),
+      const item = h(
+        'label',
+        { className: 'color-item' },
+        input,
+        h('span', { text: `Oct. ${octave}` }),
       )
+      this.colorItems.set(octave, item)
+      colorGrid.append(item)
     }
 
     for (let pitchClass = 0; pitchClass < 12; pitchClass++) {
@@ -93,7 +99,7 @@ export class SettingsPanel {
         attrs: {
           type: 'text',
           maxlength: String(MAX_CUSTOM_LABEL_LENGTH),
-          'aria-label': `Etiqueta de ${NOTE_NAMES[pitchClass]}`,
+          'aria-label': `Etiqueta de ${SOLFEGE_NAMES[pitchClass]}`,
         },
       })
       input.addEventListener('input', () => {
@@ -108,7 +114,7 @@ export class SettingsPanel {
         h(
           'label',
           { className: 'custom-item' },
-          h('span', { text: NOTE_NAMES[pitchClass] }),
+          h('span', { text: SOLFEGE_NAMES[pitchClass] }),
           input,
         ),
       )
@@ -123,7 +129,7 @@ export class SettingsPanel {
       section(
         'Reproducción',
         switchRow('Repetir en bucle', this.loopInput, ICONS.loop),
-        labeled('Segundos al avanzar / retroceder', this.rewindInput),
+        labeled('Segundos al avanzar / retroceder', this.rewindInput, 'switch-row'),
       ),
       section('Teclado y registro', this.rangeHost),
       section('Colores por octava', colorGrid),
@@ -207,6 +213,11 @@ export class SettingsPanel {
     for (const [octave, input] of this.colorInputs) {
       const color = getOctaveColor(settings.octaveColors, octave)
       if (input.value !== color) input.value = color
+    }
+    // Only octaves on the keyboard are shown; the others keep their saved color.
+    const { firstOctave, octaveCount } = settings.keyboard
+    for (const [octave, item] of this.colorItems) {
+      item.hidden = octave < firstOctave || octave > firstOctave + octaveCount - 1
     }
     this.notationSelect.value = notation.type
     this.loopInput.checked = settings.playback.loop

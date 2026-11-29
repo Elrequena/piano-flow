@@ -136,7 +136,7 @@ export class PianoRoll {
     const noteHeight = Math.max(minHeight, note.duration * pixelsPerSecond)
     const top = bottom - noteHeight
     const x = key.x + NOTE_INSET
-    const width = key.width - NOTE_INSET * 2
+    const width = Math.max(1, key.width - NOTE_INSET * 2)
     const color = getOctaveColor(settings.octaveColors, getOctave(note.pitch))
 
     context.fillStyle = color

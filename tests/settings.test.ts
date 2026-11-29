@@ -45,7 +45,7 @@ describe('normalizeSettings', () => {
     assert.equal(settings.notation.type, 'solfege')
     assert.equal(settings.notation.showOctave, false)
     assert.equal(settings.notation.customLabels[0], 'Uno')
-    assert.equal(settings.notation.customLabels[1], '1+')
+    assert.equal(settings.notation.customLabels[1], 'Do#')
   })
 
   it('validates the loop flag', () => {

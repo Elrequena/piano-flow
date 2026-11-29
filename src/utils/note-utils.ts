@@ -1,7 +1,7 @@
 import type { NotationSettings } from '../models/app-settings.ts'
 
 export const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'] as const
-const SOLFEGE_NAMES = [
+export const SOLFEGE_NAMES = [
   'Do',
   'Do#',
   'Re',
@@ -20,20 +20,10 @@ const BLACK_PITCH_CLASSES = new Set([1, 3, 6, 8, 10])
 
 export const MIDI_PITCH_COUNT = 128
 
-export const DEFAULT_CUSTOM_LABELS: Readonly<Record<number, string>> = {
-  0: '1',
-  1: '1+',
-  2: '2',
-  3: '2+',
-  4: '3',
-  5: '4',
-  6: '4+',
-  7: '5',
-  8: '5+',
-  9: '6',
-  10: '6+',
-  11: '7',
-}
+/** Custom labels start from the solfege names, so editing is a tweak, not a rewrite. */
+export const DEFAULT_CUSTOM_LABELS: Readonly<Record<number, string>> = Object.fromEntries(
+  SOLFEGE_NAMES.map((name, pitchClass) => [pitchClass, name]),
+)
 
 export function getPitchClass(pitch: number): number {
   return ((pitch % 12) + 12) % 12

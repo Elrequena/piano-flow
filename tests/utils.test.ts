@@ -72,7 +72,7 @@ describe('note utils', () => {
     }
     assert.equal(getNoteLabel(61, custom), 'X')
     assert.equal(getNoteLabel(73, custom), 'X')
-    assert.equal(getNoteLabel(64, custom), '3')
+    assert.equal(getNoteLabel(64, custom), 'Mi')
   })
 })
 

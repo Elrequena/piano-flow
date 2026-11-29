@@ -16,13 +16,12 @@ export const MAX_REWIND_INTERVAL = 60
 
 export const MAX_CUSTOM_LABEL_LENGTH = 6
 
-export const NOTATION_TYPES = ['letters', 'solfege', 'scale-numbers', 'custom'] as const
+export const NOTATION_TYPES = ['solfege', 'letters', 'scale-numbers', 'custom'] as const
 export type NotationType = (typeof NOTATION_TYPES)[number]
 
 export interface NotationSettings {
   type: NotationType
   showOctave: boolean
-  /** Tonic used by the scale-degree notation (a letter name such as "C" or "F#"). */
   /** Label for each pitch class (0 = C ... 11 = B). */
   customLabels: Record<number, string>
 }

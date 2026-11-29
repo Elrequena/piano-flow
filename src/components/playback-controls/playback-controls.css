@@ -1,48 +1,126 @@
 /* Floats over the falling notes, like a video player: fades out while playing. */
 .playback-controls {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
+  inset: 0;
   z-index: 3;
   display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px 8px;
-  padding: 24px 12px 6px;
-  background: linear-gradient(to top, rgb(11 15 25 / 0.75), rgb(11 15 25 / 0));
+  flex-direction: column;
+  justify-content: space-between;
+  pointer-events: none;
   opacity: 0;
   transition: opacity 0.4s;
 }
 
-/* Hidden controls still react to touch; any touch wakes them (see app.ts). */
-.playback-controls.is-awake,
-.playback-controls.is-paused,
-.playback-controls:focus-within {
+/* Visible only when paused; with a mouse, also on hover. Hidden rows ignore touches. */
+.playback-controls.is-paused {
   opacity: 1;
+}
+
+.progress-row > *,
+.buttons-row > * {
+  pointer-events: none;
+}
+
+.playback-controls.is-paused .progress-row > *,
+.playback-controls.is-paused .buttons-row > * {
+  pointer-events: auto;
 }
 
 @media (hover: hover) {
   .roll-wrap:hover .playback-controls {
     opacity: 1;
   }
+
+  .roll-wrap:hover .progress-row > *,
+  .roll-wrap:hover .buttons-row > * {
+    pointer-events: auto;
+  }
+}
+
+/* Three invisible tap areas: back | play/pause | forward. */
+.tap-zones {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  pointer-events: auto;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 30% | 40% | 30% of the roll width. */
+.tap-zone {
+  position: relative;
+  display: grid;
+  place-items: center;
+  flex: 30 1 0;
+}
+
+.tap-zone[data-zone='toggle'] {
+  flex-grow: 40;
+}
+
+.tap-feedback {
+  display: grid;
+  place-items: center;
+  width: 64px;
+  height: 64px;
+  border-radius: 50%;
+  background: rgb(11 15 25 / 0.65);
+  color: #fff;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tap-feedback svg {
+  width: 32px;
+  height: 32px;
+}
+
+.tap-feedback.is-flashing {
+  animation: tap-flash 0.5s ease-out;
+}
+
+@keyframes tap-flash {
+  0% {
+    opacity: 0;
+    transform: scale(0.8);
+  }
+  20% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  100% {
+    opacity: 0;
+    transform: scale(1.15);
+  }
 }
 
 .progress-row,
+.buttons-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  pointer-events: none;
+}
+
+/* The seek bar sits at the top so it never covers the contact with the piano. */
+.progress-row {
+  padding-bottom: 24px;
+  background: linear-gradient(to bottom, rgb(11 15 25 / 0.75), rgb(11 15 25 / 0));
+}
+
+.buttons-row {
+  justify-content: space-between;
+  padding-top: 24px;
+  background: linear-gradient(to top, rgb(11 15 25 / 0.75), rgb(11 15 25 / 0));
+}
+
 .transport,
 .speed {
   display: flex;
   align-items: center;
   gap: 6px;
-}
-
-.progress-row {
-  flex: 1 1 260px;
-  min-width: 0;
-}
-
-.transport {
-  order: -1;
 }
 
 .time {
@@ -102,10 +180,6 @@
   font-weight: 600;
   font-size: 0.9rem;
   text-shadow: 0 1px 2px #000;
-}
-
-.buttons-row {
-  display: contents;
 }
 
 .playback-controls[hidden] {

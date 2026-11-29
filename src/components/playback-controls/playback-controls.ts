@@ -5,7 +5,6 @@ import { formatTime } from '../../utils/time-utils.ts'
 import './playback-controls.css'
 
 const PROGRESS_STEPS = 1000
-const AWAKE_MS = 3000
 
 function iconButton(label: string, icon: string, extraClass = ''): HTMLButtonElement {
   const button = h('button', {
@@ -51,11 +50,18 @@ export class PlaybackControls {
       'aria-label': 'Posición de la canción',
     },
   })
+  /** Invisible thirds of the roll, like YouTube: back | play/pause | forward. */
+  private readonly zones = h(
+    'div',
+    { className: 'tap-zones', attrs: { 'aria-hidden': 'true' } },
+    this.zone('back', ICONS.back),
+    this.zone('toggle', ICONS.play),
+    this.zone('forward', ICONS.forward),
+  )
   private readonly unsubscribe: () => void
   private rewindInterval = 5
   private duration = 0
   private lastLabel = ''
-  private wakeTimer: number | undefined
   private readonly keys = new AbortController()
 
   constructor(host: HTMLElement, engine: PlaybackEngine) {
@@ -63,6 +69,7 @@ export class PlaybackControls {
     this.root = h(
       'div',
       { className: 'playback-controls' },
+      this.zones,
       h('div', { className: 'progress-row' }, this.currentTime, this.progress, this.totalTime),
       h(
         'div',
@@ -109,18 +116,26 @@ export class PlaybackControls {
     )
   }
 
-  /** Shows the floating controls for a few seconds (touch or keyboard use). */
-  wake(): void {
-    this.root.classList.add('is-awake')
-    window.clearTimeout(this.wakeTimer)
-    this.wakeTimer = window.setTimeout(() => this.root.classList.remove('is-awake'), AWAKE_MS)
-  }
-
   destroy(): void {
     this.keys.abort()
-    window.clearTimeout(this.wakeTimer)
     this.unsubscribe()
     this.root.remove()
+  }
+
+  /** Invisible tap area with a hidden feedback icon in its center. */
+  private zone(name: string, icon: string): HTMLElement {
+    const feedback = h('span', { className: 'tap-feedback' })
+    feedback.innerHTML = icon
+    return h('div', { className: 'tap-zone', attrs: { 'data-zone': name } }, feedback)
+  }
+
+  /** Shows the zone's icon and lets CSS fade it out (restarts if tapped again). */
+  private flash(zone: HTMLElement, icon: string | null): void {
+    const feedback = zone.firstElementChild as HTMLElement
+    if (icon) feedback.innerHTML = icon
+    feedback.classList.remove('is-flashing')
+    void feedback.offsetWidth
+    feedback.classList.add('is-flashing')
   }
 
   private bindEvents(): void {
@@ -131,12 +146,21 @@ export class PlaybackControls {
     this.forwardButton.addEventListener('click', () => engine.skip(this.rewindInterval))
     this.slowerButton.addEventListener('click', () => engine.stepSpeed(-1))
     this.fasterButton.addEventListener('click', () => engine.stepSpeed(1))
+    this.zones.addEventListener('click', (event) => {
+      const zone = (event.target as HTMLElement).closest<HTMLElement>('[data-zone]')
+      if (!zone) return
+      const name = zone.dataset.zone
+      if (name === 'back') engine.skip(-this.rewindInterval)
+      else if (name === 'forward') engine.skip(this.rewindInterval)
+      else engine.toggle()
+      this.flash(zone, name === 'toggle' ? (engine.state.playing ? ICONS.pause : ICONS.play) : null)
+    })
     this.progress.addEventListener('input', () => {
       engine.seek((Number(this.progress.value) / PROGRESS_STEPS) * this.duration)
     })
   }
 
-  /** YouTube-style shortcuts: j = back, k = play/pause, l = forward. */
+  /** Shortcuts: ← back, Space play/pause, → forward. */
   private bindKeys(): void {
     window.addEventListener(
       'keydown',
@@ -145,12 +169,14 @@ export class PlaybackControls {
         if (target instanceof HTMLInputElement && target.type !== 'range') return
         if (target instanceof HTMLSelectElement || target instanceof HTMLTextAreaElement) return
         if (event.ctrlKey || event.metaKey || event.altKey || this.duration <= 0) return
-        const key = event.key.toLowerCase()
-        if (key === 'j') this.engine.skip(-this.rewindInterval)
-        else if (key === 'l') this.engine.skip(this.rewindInterval)
-        else if (key === 'k') this.engine.toggle()
+        if (event.key === ' ') {
+          // A focused button already toggles itself on Space.
+          if (target instanceof HTMLButtonElement) return
+          this.engine.toggle()
+        } else if (event.key === 'ArrowLeft') this.engine.skip(-this.rewindInterval)
+        else if (event.key === 'ArrowRight') this.engine.skip(this.rewindInterval)
         else return
-        this.wake()
+        event.preventDefault()
       },
       { signal: this.keys.signal },
     )

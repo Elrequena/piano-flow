@@ -1,5 +1,6 @@
 import { clampKeyboardRange, type AppSettings } from '../../models/app-settings.ts'
 import { h } from '../../utils/dom-utils.ts'
+import { getNoteLabel } from '../../utils/note-utils.ts'
 import './octave-range.css'
 
 type RangeChange = (firstOctave: number, octaveCount: number) => void
@@ -69,7 +70,10 @@ export class OctaveRange {
     const { firstOctave, octaveCount } = settings.keyboard
     this.firstOctave = firstOctave
     this.octaveCount = octaveCount
-    this.rangeLabel.textContent = `C${firstOctave} – B${firstOctave + octaveCount - 1}`
+    // Same notation as the keys: first C and last B of the range.
+    const notation = { ...settings.notation, showOctave: true }
+    const low = (firstOctave + 1) * 12
+    this.rangeLabel.textContent = `${getNoteLabel(low, notation)} – ${getNoteLabel(low + octaveCount * 12 - 1, notation)}`
     this.countLabel.textContent = String(octaveCount)
 
     const atLowest = clampKeyboardRange(firstOctave - 1, octaveCount).firstOctave === firstOctave

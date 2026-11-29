@@ -118,8 +118,6 @@ export class App {
         keyboard: clampKeyboardRange(firstOctave, octaveCount),
       }),
     )
-    // Touching the roll reveals the floating controls for a few seconds.
-    this.rollHost.addEventListener('pointerdown', () => this.controls?.wake())
     this.setUpFullscreen(headerActions)
 
     this.settingsToggle.addEventListener('click', () => {

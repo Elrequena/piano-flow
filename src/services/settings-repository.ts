@@ -35,7 +35,7 @@ export function createDefaultSettings(): AppSettings {
     keyboard: { firstOctave: 2, octaveCount: 5 },
     octaveColors: { ...DEFAULT_OCTAVE_COLORS },
     notation: {
-      type: 'letters',
+      type: 'solfege',
       showOctave: false,
       customLabels: { ...DEFAULT_CUSTOM_LABELS },
     },
