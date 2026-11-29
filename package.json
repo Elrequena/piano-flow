@@ -7,17 +7,22 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "preview": "vite preview",
+    "lint": "node --require ./scripts/typescript6-for-eslint.cjs ./node_modules/eslint/bin/eslint.js .",
+    "format": "prettier --write .",
+    "test": "node --test \"tests/**/*.test.ts\"",
     "predeploy": "pnpm build",
     "deploy": "gh-pages -d dist"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
+    "@types/node": "^24.19.4",
     "eslint": "10.16.0",
     "gh-pages": "6.3.0",
     "globals": "17.14.0",
     "prettier": "3.10.1",
     "typescript": "7.0.2",
     "typescript-eslint": "8.74.0",
+    "typescript6": "npm:typescript@6.0.2",
     "vite": "8.4.0"
   },
   "dependencies": {

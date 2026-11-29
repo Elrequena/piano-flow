@@ -1,0 +1,117 @@
+.app {
+  display: flex;
+  flex-direction: column;
+  height: 100vh;
+  height: 100dvh;
+}
+
+.app-header {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  height: var(--header-h);
+  padding: 0 12px;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+
+.brand {
+  margin: 0;
+  font-size: 1.1rem;
+  white-space: nowrap;
+  color: var(--accent);
+}
+
+.song-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-dim);
+}
+
+.header-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-left: auto;
+}
+
+.settings-toggle {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.settings-toggle[aria-expanded='true'] {
+  border-color: var(--accent);
+}
+
+.workspace {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+
+.stage {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.roll-wrap {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+}
+
+/* Controls, octave range and keyboard each own their row: nothing overlaps the keys. */
+.dock {
+  flex: none;
+}
+
+@media (min-width: 900px) {
+  .settings-panel {
+    flex: none;
+    width: var(--settings-w);
+    border-left: 1px solid var(--border);
+  }
+}
+
+/* Small screens: the panel takes the whole screen below the header. */
+@media (max-width: 899.98px) {
+  .settings-panel {
+    position: fixed;
+    inset: var(--header-h) 0 0 0;
+    z-index: 10;
+  }
+}
+
+.fullscreen-toggle {
+  display: grid;
+  place-items: center;
+  padding: 6px 8px;
+}
+
+@media (max-width: 520px) {
+  .brand {
+    font-size: 1rem;
+  }
+
+  .song-name {
+    display: none;
+  }
+
+  .settings-toggle span {
+    display: none;
+  }
+}
+
+@media (max-height: 480px) {
+  :root {
+    --header-h: 42px;
+  }
+}

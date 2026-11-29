@@ -1,0 +1,23 @@
+.toast {
+  position: fixed;
+  top: calc(var(--header-h) + 8px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 20;
+  max-width: min(92vw, 520px);
+  padding: 10px 16px;
+  border-radius: var(--radius);
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+  font-size: 0.9rem;
+}
+
+.toast[hidden] {
+  display: none;
+}
+
+.toast[data-kind='error'] {
+  border-color: var(--danger);
+  color: #fecaca;
+}

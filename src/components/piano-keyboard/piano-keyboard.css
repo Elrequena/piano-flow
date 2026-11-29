@@ -1,0 +1,11 @@
+.piano-keyboard {
+  display: block;
+  width: 100%;
+  height: clamp(88px, 20vh, 170px);
+}
+
+@media (max-height: 480px) {
+  .piano-keyboard {
+    height: 76px;
+  }
+}

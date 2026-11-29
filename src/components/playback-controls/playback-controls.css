@@ -1,0 +1,113 @@
+/* Floats over the falling notes, like a video player: fades out while playing. */
+.playback-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 3;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 2px 8px;
+  padding: 24px 12px 6px;
+  background: linear-gradient(to top, rgb(11 15 25 / 0.75), rgb(11 15 25 / 0));
+  opacity: 0;
+  transition: opacity 0.4s;
+}
+
+/* Hidden controls still react to touch; any touch wakes them (see app.ts). */
+.playback-controls.is-awake,
+.playback-controls.is-paused,
+.playback-controls:focus-within {
+  opacity: 1;
+}
+
+@media (hover: hover) {
+  .roll-wrap:hover .playback-controls {
+    opacity: 1;
+  }
+}
+
+.progress-row,
+.transport,
+.speed {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.progress-row {
+  flex: 1 1 260px;
+  min-width: 0;
+}
+
+.transport {
+  order: -1;
+}
+
+.time {
+  min-width: 2.6em;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+  font-size: 0.8rem;
+  text-align: center;
+  text-shadow: 0 1px 2px #000;
+}
+
+.progress {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--accent);
+  height: 24px;
+}
+
+.playback-controls button {
+  background: rgb(18 26 43 / 0.7);
+  backdrop-filter: blur(4px);
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border-radius: 50%;
+}
+
+.icon-button.primary {
+  width: 42px;
+  height: 42px;
+  background: var(--accent);
+  color: #06201c;
+  border-color: transparent;
+}
+
+.skip-label {
+  display: none;
+}
+
+.step-button {
+  width: 30px;
+  height: 30px;
+  padding: 0;
+  font-size: 1.1rem;
+  line-height: 1;
+}
+
+.speed-value {
+  min-width: 3em;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-shadow: 0 1px 2px #000;
+}
+
+.buttons-row {
+  display: contents;
+}
+
+.playback-controls[hidden] {
+  display: none;
+}

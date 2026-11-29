@@ -1,0 +1,42 @@
+.octave-range {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+/* One option per line: label on the left, control on the right. */
+.range-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.range-control {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.octave-range button {
+  width: 34px;
+  height: 30px;
+  padding: 0;
+}
+
+.range-title {
+  color: var(--text-dim);
+  font-size: 0.9rem;
+}
+
+.range-label,
+.range-count {
+  min-width: 4.5em;
+  text-align: center;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.range-count {
+  min-width: 1.5em;
+}
