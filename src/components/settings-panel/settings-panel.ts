@@ -10,10 +10,18 @@ import {
 import { getOctaveColor } from '../../utils/color-utils.ts'
 import { h } from '../../utils/dom-utils.ts'
 import { ICONS } from '../../utils/icons.ts'
+import type { UserProfile } from '../../services/identity-service.ts'
 import { SOLFEGE_NAMES } from '../../utils/note-utils.ts'
 import './settings-panel.css'
 
 type SettingsChange = (next: AppSettings) => void
+
+export interface AccountActions {
+  /** When false the account section is not shown at all. */
+  available: boolean
+  onSignIn: () => void
+  onSignOut: () => void
+}
 
 const NOTATION_OPTIONS: ReadonlyArray<{ type: NotationType; label: string }> = [
   { type: 'solfege', label: 'Solfeo (Do Re Mi…)' },
@@ -71,8 +79,21 @@ export class SettingsPanel {
     attrs: { type: 'button' },
   })
 
-  constructor(host: HTMLElement, onChange: SettingsChange, createDefaults: () => AppSettings) {
+  private readonly accountSection: HTMLElement
+  private readonly accountHost = h('div', { className: 'account' })
+  private readonly accountActions: AccountActions
+
+  constructor(
+    host: HTMLElement,
+    onChange: SettingsChange,
+    createDefaults: () => AppSettings,
+    accountActions: AccountActions,
+  ) {
     this.onChange = onChange
+    this.accountActions = accountActions
+    this.accountSection = section('Cuenta', this.accountHost)
+    this.accountSection.hidden = !accountActions.available
+    this.setUser(null)
     this.buildOptions()
 
     const colorGrid = h('div', { className: 'color-grid' })
@@ -126,6 +147,7 @@ export class SettingsPanel {
         className: 'settings-panel',
         attrs: { id: 'settings-panel', 'aria-label': 'Configuración', hidden: '' },
       },
+      this.accountSection,
       section(
         'Reproducción',
         switchRow('Repetir en bucle', this.loopInput, ICONS.loop),
@@ -157,6 +179,41 @@ export class SettingsPanel {
   setSettings(settings: AppSettings): void {
     this.settings = settings
     this.syncFields()
+  }
+
+  /** Shows the sign-in button, or the user's name and thumbnail once signed in. */
+  setUser(user: UserProfile | null): void {
+    if (!user) {
+      const signIn = h('button', {
+        className: 'account-sign-in',
+        text: 'Inicio de sesión',
+        attrs: { type: 'button' },
+      })
+      signIn.addEventListener('click', () => this.accountActions.onSignIn())
+      this.accountHost.replaceChildren(signIn)
+      return
+    }
+    const avatar = user.photoUrl
+      ? h('img', {
+          className: 'account-avatar',
+          attrs: { src: user.photoUrl, alt: '', referrerpolicy: 'no-referrer' },
+        })
+      : h('span', {
+          className: 'account-avatar account-avatar-fallback',
+          text: user.name.charAt(0).toUpperCase(),
+          attrs: { 'aria-hidden': 'true' },
+        })
+    const signOut = h('button', {
+      className: 'account-sign-out',
+      text: 'Salir',
+      attrs: { type: 'button' },
+    })
+    signOut.addEventListener('click', () => this.accountActions.onSignOut())
+    this.accountHost.replaceChildren(
+      avatar,
+      h('span', { className: 'account-name', text: user.name }),
+      signOut,
+    )
   }
 
   destroy(): void {

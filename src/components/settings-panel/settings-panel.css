@@ -150,3 +150,41 @@
   width: 5em;
   text-align: right;
 }
+
+.settings-section[hidden] {
+  display: none;
+}
+
+.account {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.account-sign-in {
+  width: 100%;
+}
+
+.account-avatar {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.account-avatar-fallback {
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  color: #06201c;
+  font-weight: 600;
+}
+
+.account-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

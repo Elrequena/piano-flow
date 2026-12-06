@@ -7,6 +7,7 @@ import { SettingsPanel } from './components/settings-panel/settings-panel.ts'
 import { Toast } from './components/toast/toast.ts'
 import { clampKeyboardRange, type AppSettings } from './models/app-settings.ts'
 import { SongImportError, type Song } from './models/song.ts'
+import { IdentityError, type IdentityService } from './services/identity-service.ts'
 import { createNoteIndex } from './services/note-index.ts'
 import { PlaybackEngine } from './services/playback-engine.ts'
 import {
@@ -32,6 +33,7 @@ const LOOP_GAP_SECONDS = 2
 export class App {
   private readonly root: HTMLElement
   private readonly repository: SettingsRepository
+  private readonly identity: IdentityService
   private readonly engine = new PlaybackEngine(
     undefined,
     LEAD_IN_SECONDS,
@@ -65,10 +67,12 @@ export class App {
   private frameId = 0
   private lastPosition = -1
   private unsubscribeEngine: (() => void) | null = null
+  private unsubscribeIdentity: (() => void) | null = null
 
-  constructor(root: HTMLElement, repository: SettingsRepository) {
+  constructor(root: HTMLElement, repository: SettingsRepository, identity: IdentityService) {
     this.root = root
     this.repository = repository
+    this.identity = identity
   }
 
   async start(): Promise<void> {
@@ -82,6 +86,7 @@ export class App {
     cancelAnimationFrame(this.frameId)
     window.clearTimeout(this.saveTimer)
     this.unsubscribeEngine?.()
+    this.unsubscribeIdentity?.()
     this.fileLoader?.destroy()
     this.roll?.destroy()
     this.keyboard?.destroy()
@@ -122,7 +127,13 @@ export class App {
       this.workspace,
       (next) => this.changeSettings(next),
       createDefaultSettings,
+      {
+        available: this.identity.available,
+        onSignIn: () => void this.signIn(),
+        onSignOut: () => void this.identity.signOut(),
+      },
     )
+    this.unsubscribeIdentity = this.identity.subscribe((user) => this.settingsPanel?.setUser(user))
     this.octaveRange = new OctaveRange(this.settingsPanel.rangeHost, (firstOctave, octaveCount) =>
       this.changeSettings({
         ...this.settings,
@@ -167,6 +178,15 @@ export class App {
       this.settings = createDefaultSettings()
       const reason = error instanceof SettingsLoadError ? error.message : 'Error desconocido.'
       this.toast?.show(`${reason} Se usan los ajustes predeterminados.`, 'error')
+    }
+  }
+
+  private async signIn(): Promise<void> {
+    try {
+      await this.identity.signIn()
+    } catch (error) {
+      const message = error instanceof IdentityError ? error.message : 'No se pudo iniciar sesión.'
+      this.toast?.show(message, 'error')
     }
   }
 
