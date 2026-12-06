@@ -17,7 +17,7 @@ import './piano-roll.css'
  * notes keep a readable length; it never depends on playback speed.
  */
 function getVisibleSeconds(canvasHeight: number): number {
-  return Math.min(4, Math.max(2.5, canvasHeight / 80))
+  return Math.min(6, Math.max(4, canvasHeight / 60))
 }
 
 const MIN_NOTE_HEIGHT = 3
@@ -40,7 +40,10 @@ export class PianoRoll {
   private labels: string[] = []
   private size: CanvasSize = { width: 1, height: 1, dpr: 1 }
   private position = 0
-  private readonly visibleBlack: MidiNote[] = []
+  /** Lap length while looping (0 = no loop): notes of the next lap enter from the top. */
+  private loopPeriod = 0
+  private readonly blackNotes: MidiNote[] = []
+  private readonly blackOffsets: number[] = []
 
   constructor(host: HTMLElement) {
     this.canvas = document.createElement('canvas')
@@ -59,6 +62,11 @@ export class PianoRoll {
     this.settings = settings
     this.labels = createLabelTable(settings.notation)
     this.rebuildLayout()
+    this.render()
+  }
+
+  setLoopPeriod(period: number): void {
+    this.loopPeriod = period
     this.render()
   }
 
@@ -112,25 +120,41 @@ export class PianoRoll {
     if (!this.index) return
     const visibleSeconds = getVisibleSeconds(this.size.height)
     const pixelsPerSecond = this.size.height / visibleSeconds
-    const black = this.visibleBlack
-    black.length = 0
+    this.blackNotes.length = 0
+    this.blackOffsets.length = 0
 
-    this.index.forEachInWindow(position, position + visibleSeconds, (note) => {
-      const key = getKeyGeometry(layout, note.pitch)
-      if (!key) return
-      if (key.isBlack) black.push(note)
-      else this.drawNote(note, settings, pixelsPerSecond)
-    })
+    const collect = (from: number, to: number, offset: number): void => {
+      this.index?.forEachInWindow(from, to, (note) => {
+        const key = getKeyGeometry(layout, note.pitch)
+        if (!key) return
+        if (key.isBlack) {
+          this.blackNotes.push(note)
+          this.blackOffsets.push(offset)
+        } else this.drawNote(note, settings, pixelsPerSecond, offset)
+      })
+    }
+    const end = position + visibleSeconds
+    collect(position, end, 0)
+    // Looping: the start of the next lap keeps falling right behind the end of this one.
+    const period = this.loopPeriod
+    if (period > 0 && end > period) collect(position - period, end - period, period)
     // Black-key notes are painted last so they stay readable over their white neighbours.
-    for (const note of black) this.drawNote(note, settings, pixelsPerSecond)
+    this.blackNotes.forEach((note, i) =>
+      this.drawNote(note, settings, pixelsPerSecond, this.blackOffsets[i]),
+    )
   }
 
-  private drawNote(note: MidiNote, settings: AppSettings, pixelsPerSecond: number): void {
+  private drawNote(
+    note: MidiNote,
+    settings: AppSettings,
+    pixelsPerSecond: number,
+    offset: number,
+  ): void {
     const { context, layout } = this
     const key = layout && getKeyGeometry(layout, note.pitch)
     if (!key) return
 
-    const bottom = this.size.height - (note.start - this.position) * pixelsPerSecond
+    const bottom = this.size.height - (note.start + offset - this.position) * pixelsPerSecond
     const minHeight =
       key.width - NOTE_INSET * 2 >= MIN_LABEL_WIDTH ? MIN_LABELED_NOTE_HEIGHT : MIN_NOTE_HEIGHT
     const noteHeight = Math.max(minHeight, note.duration * pixelsPerSecond)

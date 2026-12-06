@@ -1,5 +1,6 @@
 import type { PlaybackEngine, PlaybackState } from '../../services/playback-engine.ts'
 import { h } from '../../utils/dom-utils.ts'
+import { clamp } from '../../utils/math-utils.ts'
 import { ICONS } from '../../utils/icons.ts'
 import { formatTime } from '../../utils/time-utils.ts'
 import './playback-controls.css'
@@ -105,7 +106,9 @@ export class PlaybackControls {
   }
 
   /** Called every frame while the position changes. */
-  update(position: number): void {
+  update(rawPosition: number): void {
+    // The silent lead-in has a negative position; show it as 0:00.
+    const position = clamp(rawPosition, 0, this.duration)
     const label = formatTime(position)
     if (label !== this.lastLabel) {
       this.lastLabel = label

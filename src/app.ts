@@ -22,11 +22,22 @@ import './styles/global.css'
 import './styles/layout.css'
 
 const SAVE_DELAY_MS = 300
+/** 1.0× runs the song at half its written tempo: a comfortable pace for reading tiles. */
+const BASE_PLAYBACK_RATE = 0.5
+/** Silent run-up before the song, about half a screen of falling time. */
+const LEAD_IN_SECONDS = 3
+/** Silent pause between laps when looping; the next lap keeps falling without a cut. */
+const LOOP_GAP_SECONDS = 2
 
 export class App {
   private readonly root: HTMLElement
   private readonly repository: SettingsRepository
-  private readonly engine = new PlaybackEngine()
+  private readonly engine = new PlaybackEngine(
+    undefined,
+    LEAD_IN_SECONDS,
+    BASE_PLAYBACK_RATE,
+    LOOP_GAP_SECONDS,
+  )
   private readonly songName = h('span', { className: 'song-name' })
   private readonly settingsToggle = h('button', {
     className: 'settings-toggle',
@@ -176,6 +187,7 @@ export class App {
   private showSong(song: Song): void {
     const index = createNoteIndex(song)
     this.engine.load(song.duration)
+    this.roll?.setLoopPeriod(this.engine.loopPeriod)
     this.roll?.setSong(index)
     this.keyboard?.setSong(index)
     this.songName.textContent = song.name
@@ -198,6 +210,7 @@ export class App {
     this.controls?.setRewindInterval(settings.playback.rewindInterval)
     this.engine.setSpeed(settings.playback.fallSpeed)
     this.engine.setLoop(settings.playback.loop)
+    this.roll?.setLoopPeriod(this.engine.loopPeriod)
   }
 
   private onEngineChange(speed: number): void {

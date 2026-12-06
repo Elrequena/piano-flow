@@ -20,6 +20,10 @@ type Listener = (state: PlaybackState) => void
  */
 export class PlaybackEngine {
   private readonly clock: Clock
+  /** Lowest reachable position: 0, or -leadIn when there is a lead-in. */
+  private readonly start: number
+  private readonly baseRate: number
+  private readonly loopGap: number
   private readonly listeners = new Set<Listener>()
   private playing = false
   private duration = 0
@@ -28,15 +32,36 @@ export class PlaybackEngine {
   private anchorPosition = 0
   private anchorTime = 0
 
-  constructor(clock: Clock = () => performance.now()) {
+  /**
+   * `leadIn`: silent run-up in seconds before the song (position starts at -leadIn,
+   * so the first notes are already falling when the user presses play).
+   * `baseRate`: what 1.0× means in song seconds per real second; below 1 the whole
+   * speed range is slower.
+   * `loopGap`: silent seconds between the last note and the next lap when looping.
+   */
+  constructor(clock: Clock = () => performance.now(), leadIn = 0, baseRate = 1, loopGap = 0) {
     this.clock = clock
+    this.loopGap = Math.max(0, loopGap)
+    this.baseRate = baseRate
+    this.start = leadIn > 0 ? -leadIn : 0
+    this.anchorPosition = this.start
   }
 
-  /** Current position in seconds, clamped to [0, duration]. */
+  /** Length of one lap while looping (song + silent gap); 0 when not looping. */
+  get loopPeriod(): number {
+    return this.loop && this.duration > 0 ? this.duration + this.loopGap : 0
+  }
+
+  /** Furthest reachable position: the end of the song, or of the gap when looping. */
+  private get end(): number {
+    return this.loopPeriod || this.duration
+  }
+
+  /** Current position in seconds, clamped to [-leadIn, end]. */
   get position(): number {
     if (!this.playing) return this.anchorPosition
-    const elapsed = ((this.clock() - this.anchorTime) / 1000) * this.speed
-    return clamp(this.anchorPosition + elapsed, 0, this.duration)
+    const elapsed = ((this.clock() - this.anchorTime) / 1000) * this.speed * this.baseRate
+    return clamp(this.anchorPosition + elapsed, this.start, this.end)
   }
 
   get state(): PlaybackState {
@@ -56,14 +81,15 @@ export class PlaybackEngine {
   /** Call once per frame: returns the position and stops playback at the end. */
   tick(): number {
     if (!this.playing) return this.anchorPosition
-    const raw = this.anchorPosition + ((this.clock() - this.anchorTime) / 1000) * this.speed
-    if (raw < this.duration) return raw
+    const raw =
+      this.anchorPosition + ((this.clock() - this.anchorTime) / 1000) * this.speed * this.baseRate
+    if (raw < this.end) return raw
     if (!this.loop) {
       this.pause()
       return this.position
     }
     // Keep the overshoot so looping does not lose time at the seam.
-    this.anchorPosition = raw % this.duration
+    this.anchorPosition = raw % this.end
     this.anchorTime = this.clock()
     return this.anchorPosition
   }
@@ -75,13 +101,13 @@ export class PlaybackEngine {
   load(duration: number): void {
     this.playing = false
     this.duration = Math.max(0, duration)
-    this.anchorPosition = 0
+    this.anchorPosition = this.start
     this.emit()
   }
 
   play(): void {
     if (this.playing || this.duration <= 0) return
-    if (this.anchorPosition >= this.duration) this.anchorPosition = 0
+    if (this.anchorPosition >= this.duration) this.anchorPosition = this.start
     this.anchorTime = this.clock()
     this.playing = true
     this.emit()
@@ -100,7 +126,7 @@ export class PlaybackEngine {
   }
 
   seek(position: number): void {
-    this.anchorPosition = clamp(position, 0, this.duration)
+    this.anchorPosition = clamp(position, this.start, this.duration)
     this.anchorTime = this.clock()
     this.emit()
   }
@@ -110,7 +136,7 @@ export class PlaybackEngine {
   }
 
   restart(): void {
-    this.seek(0)
+    this.seek(this.start)
   }
 
   setSpeed(speed: number): void {

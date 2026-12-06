@@ -119,3 +119,51 @@ describe('playback engine', () => {
     assert.deepEqual(states, [true, false])
   })
 })
+
+describe('PlaybackEngine lead-in', () => {
+  it('starts before the song and restarts there', () => {
+    let now = 0
+    const engine = new PlaybackEngine(() => now, 2)
+    engine.load(10)
+    assert.equal(engine.position, -2)
+    engine.play()
+    now = 3000
+    assert.equal(engine.position, 1)
+    engine.restart()
+    assert.equal(engine.position, -2)
+    engine.skip(-100)
+    assert.equal(engine.position, -2)
+  })
+})
+
+describe('PlaybackEngine base rate', () => {
+  it('scales the whole speed range', () => {
+    let now = 0
+    const engine = new PlaybackEngine(() => now, 0, 0.5)
+    engine.load(60)
+    engine.play()
+    now = 4000
+    assert.equal(engine.position, 2)
+    engine.setSpeed(2)
+    now = 6000
+    assert.equal(engine.position, 4)
+  })
+})
+
+describe('PlaybackEngine loop gap', () => {
+  it('runs a silent gap after the song before the next lap', () => {
+    let now = 0
+    const engine = new PlaybackEngine(() => now, 0, 1, 2)
+    engine.load(10)
+    engine.setLoop(true)
+    assert.equal(engine.loopPeriod, 12)
+    engine.play()
+    now = 11_000
+    assert.equal(engine.tick(), 11)
+    assert.equal(engine.state.playing, true)
+    now = 13_000
+    assert.equal(engine.tick(), 1)
+    engine.setLoop(false)
+    assert.equal(engine.loopPeriod, 0)
+  })
+})
