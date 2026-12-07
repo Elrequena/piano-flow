@@ -1,4 +1,5 @@
 import { FileLoader } from './components/file-loader/file-loader.ts'
+import { LibraryBrowser, type SongChange } from './components/library-browser/library-browser.ts'
 import { OctaveRange } from './components/octave-range/octave-range.ts'
 import { PianoKeyboard } from './components/piano-keyboard/piano-keyboard.ts'
 import { PianoRoll } from './components/piano-roll/piano-roll.ts'
@@ -6,8 +7,15 @@ import { PlaybackControls } from './components/playback-controls/playback-contro
 import { SettingsPanel } from './components/settings-panel/settings-panel.ts'
 import { Toast } from './components/toast/toast.ts'
 import { clampKeyboardRange, type AppSettings } from './models/app-settings.ts'
+import { librarySongId, type ActiveSong } from './models/active-song.ts'
 import { SongImportError, type Song } from './models/song.ts'
-import { IdentityError, type IdentityService } from './services/identity-service.ts'
+import type { CloudSession, CloudSessionFactory } from './services/cloud-session.ts'
+import {
+  IdentityError,
+  type IdentityService,
+  type UserProfile,
+} from './services/identity-service.ts'
+import { LibraryError } from './services/library-service.ts'
 import { createNoteIndex } from './services/note-index.ts'
 import { PlaybackEngine } from './services/playback-engine.ts'
 import {
@@ -32,8 +40,11 @@ const LOOP_GAP_SECONDS = 2
 
 export class App {
   private readonly root: HTMLElement
-  private readonly repository: SettingsRepository
+  /** Always the on-device settings; the active repository is `repository`. */
+  private readonly localRepository: SettingsRepository
+  private repository: SettingsRepository
   private readonly identity: IdentityService
+  private readonly cloudFactory: CloudSessionFactory
   private readonly engine = new PlaybackEngine(
     undefined,
     LEAD_IN_SECONDS,
@@ -50,6 +61,11 @@ export class App {
       'aria-controls': 'settings-panel',
     },
   })
+  private readonly sourceBadge = h('span', { className: 'source-badge', attrs: { hidden: '' } })
+  private readonly libraryButton = h('button', {
+    className: 'load-button',
+    attrs: { type: 'button', hidden: '', title: 'Biblioteca', 'aria-label': 'Biblioteca' },
+  })
   private readonly dock = h('div', { className: 'dock' })
   private readonly rollHost = h('div', { className: 'roll-wrap' })
   private readonly workspace = h('main', { className: 'workspace' })
@@ -61,6 +77,12 @@ export class App {
   private controls: PlaybackControls | null = null
   private octaveRange: OctaveRange | null = null
   private settingsPanel: SettingsPanel | null = null
+  private libraryBrowser: LibraryBrowser | null = null
+
+  private active: ActiveSong | null = null
+  private cloud: CloudSession | null = null
+  /** Invalidates in-flight session setups when the user changes. */
+  private sessionToken = 0
 
   private settings: AppSettings = createDefaultSettings()
   private saveTimer: number | undefined
@@ -69,10 +91,17 @@ export class App {
   private unsubscribeEngine: (() => void) | null = null
   private unsubscribeIdentity: (() => void) | null = null
 
-  constructor(root: HTMLElement, repository: SettingsRepository, identity: IdentityService) {
+  constructor(
+    root: HTMLElement,
+    repository: SettingsRepository,
+    identity: IdentityService,
+    cloudFactory: CloudSessionFactory,
+  ) {
     this.root = root
+    this.localRepository = repository
     this.repository = repository
     this.identity = identity
+    this.cloudFactory = cloudFactory
   }
 
   async start(): Promise<void> {
@@ -80,6 +109,8 @@ export class App {
     await this.loadSettings()
     this.applySettings(this.settings)
     this.startFrameLoop()
+    // After the local settings are in place, so a cloud session can safely replace them.
+    this.unsubscribeIdentity = this.identity.subscribe((user) => this.onUserChange(user))
   }
 
   destroy(): void {
@@ -93,6 +124,7 @@ export class App {
     this.controls?.destroy()
     this.octaveRange?.destroy()
     this.settingsPanel?.destroy()
+    this.libraryBrowser?.destroy()
     this.toast?.destroy()
     this.root.replaceChildren()
   }
@@ -105,6 +137,7 @@ export class App {
       { className: 'app-header' },
       h('h1', { className: 'brand', text: 'Piano Flow' }),
       this.songName,
+      this.sourceBadge,
       headerActions,
     )
     const stage = h('section', { className: 'stage' }, this.rollHost, this.dock)
@@ -118,7 +151,17 @@ export class App {
       this.rollHost,
       (file) => void this.openFile(file),
     )
-    headerActions.append(this.settingsToggle)
+    this.libraryButton.innerHTML = `${ICONS.folder}<span>Biblioteca</span>`
+    headerActions.append(this.libraryButton, this.settingsToggle)
+    this.libraryBrowser = new LibraryBrowser({
+      importFile: importSongFile,
+      getActiveSongId: () => librarySongId(this.active),
+      openSong: (songId) => this.openLibrarySong(songId),
+      onSongChanged: (songId, change) => this.onLibrarySongChanged(songId, change),
+    })
+    this.libraryButton.addEventListener('click', () => {
+      if (this.cloud) void this.libraryBrowser?.open(this.cloud.library)
+    })
 
     this.roll = new PianoRoll(this.rollHost)
     this.controls = new PlaybackControls(this.rollHost, this.engine)
@@ -133,7 +176,6 @@ export class App {
         onSignOut: () => void this.identity.signOut(),
       },
     )
-    this.unsubscribeIdentity = this.identity.subscribe((user) => this.settingsPanel?.setUser(user))
     this.octaveRange = new OctaveRange(this.settingsPanel.rangeHost, (firstOctave, octaveCount) =>
       this.changeSettings({
         ...this.settings,
@@ -201,17 +243,112 @@ export class App {
       this.toast?.show(`${file.name}: ${message}`, 'error')
       return
     }
-    this.showSong(song)
+    this.showSong(song, { type: 'local' })
   }
 
-  private showSong(song: Song): void {
+  // --- cloud session ------------------------------------------------------------
+
+  private onUserChange(user: UserProfile | null): void {
+    this.settingsPanel?.setUser(user)
+    const token = ++this.sessionToken
+    if (user && this.cloudFactory.available) void this.startCloudSession(user.userId, token)
+    else void this.endCloudSession()
+  }
+
+  private async startCloudSession(userId: string, token: number): Promise<void> {
+    try {
+      const session = await this.cloudFactory.open(userId)
+      if (token !== this.sessionToken) return
+      await this.flushSave()
+      // Remote settings are read before they become the active repository, so a failed
+      // read can never lead to local values being written over them.
+      const remoteSettings =
+        session.settingsMigration.status === 'failed' ? null : await session.settings.load()
+      if (token !== this.sessionToken) return
+
+      this.cloud = session
+      if (remoteSettings) {
+        this.repository = session.settings
+        this.applySettings(remoteSettings)
+      } else {
+        this.toast?.show(
+          'No se pudieron migrar tus ajustes a la nube. Se conservan los locales y se reintentará al iniciar sesión.',
+          'error',
+        )
+      }
+      this.updateSongUi()
+    } catch {
+      if (token !== this.sessionToken) return
+      this.toast?.show(
+        'No se pudo conectar con tu biblioteca. Sigues trabajando en local.',
+        'error',
+      )
+    }
+  }
+
+  private async endCloudSession(): Promise<void> {
+    if (!this.cloud && this.repository === this.localRepository) {
+      this.updateSongUi()
+      return
+    }
+    await this.flushSave()
+    this.cloud = null
+    this.libraryBrowser?.reset()
+    this.repository = this.localRepository
+    await this.loadSettings()
+    this.applySettings(this.settings)
+    // The loaded song keeps playing, but it no longer belongs to a library the user can reach.
+    if (this.active) this.active.source = { type: 'local' }
+    this.updateSongUi()
+  }
+
+  // --- active song --------------------------------------------------------------
+
+  private updateSongUi(): void {
+    const active = this.active
+    const signedIn = this.cloud !== null
+    this.libraryButton.hidden = !signedIn
+    this.sourceBadge.hidden = !(signedIn && active)
+    this.sourceBadge.textContent = active?.source.type === 'library' ? 'Biblioteca' : 'Local'
+    this.sourceBadge.dataset.source = active?.source.type ?? ''
+    this.sourceBadge.title =
+      active?.source.type === 'library'
+        ? 'Guardada en tu biblioteca'
+        : 'Cargada desde este dispositivo; aún no está en tu biblioteca'
+    this.songName.textContent = active?.song.name ?? ''
+    this.songName.title = active?.song.name ?? ''
+  }
+
+  private async openLibrarySong(songId: string): Promise<void> {
+    const cloud = this.cloud
+    if (!cloud) throw new LibraryError('failed', 'Inicia sesión para abrir tu biblioteca.')
+    const song = await cloud.library.openSong(songId)
+    if (this.cloud === cloud) this.showSong(song, { type: 'library', songId })
+  }
+
+  private onLibrarySongChanged(songId: string, change: SongChange): void {
+    const active = this.active
+    if (!active || librarySongId(active) !== songId) return
+    if (change.kind === 'renamed') {
+      active.song = { ...active.song, name: change.name }
+    } else if (change.kind === 'deleted') {
+      active.source = { type: 'local' }
+    } else {
+      void this.openLibrarySong(songId).catch(() =>
+        this.toast?.show('No se pudo recargar la canción actualizada.', 'error'),
+      )
+    }
+    this.updateSongUi()
+  }
+
+  private showSong(song: Song, source: ActiveSong['source']): void {
+    this.active = { song, source }
     const index = createNoteIndex(song)
     this.engine.load(song.duration)
     this.roll?.setLoopPeriod(this.engine.loopPeriod)
     this.roll?.setSong(index)
     this.keyboard?.setSong(index)
-    this.songName.textContent = song.name
-    this.songName.title = song.name
+    this.updateSongUi()
     this.fileLoader?.showEmptyState(false)
     this.lastPosition = -1
   }
@@ -243,11 +380,19 @@ export class App {
 
   private scheduleSave(): void {
     window.clearTimeout(this.saveTimer)
-    this.saveTimer = window.setTimeout(() => {
-      this.repository.save(this.settings).catch(() => {
-        this.toast?.show('No se pudieron guardar las preferencias en este navegador.', 'error')
-      })
-    }, SAVE_DELAY_MS)
+    this.saveTimer = window.setTimeout(() => void this.flushSave(), SAVE_DELAY_MS)
+  }
+
+  /** Writes pending settings now (to the repository active at this moment). */
+  private async flushSave(): Promise<void> {
+    if (this.saveTimer === undefined) return
+    window.clearTimeout(this.saveTimer)
+    this.saveTimer = undefined
+    try {
+      await this.repository.save(this.settings)
+    } catch {
+      this.toast?.show('No se pudieron guardar las preferencias.', 'error')
+    }
   }
 
   private startFrameLoop(): void {

@@ -1,4 +1,3 @@
-import { initializeApp } from 'firebase/app'
 import {
   type Auth,
   GoogleAuthProvider,
@@ -14,13 +13,18 @@ import {
   type UserListener,
   type UserProfile,
 } from '../services/identity-service.ts'
-import { readIdentityConfig, type IdentityConfig } from './identity-config.ts'
+import type { FirebaseApp } from 'firebase/app'
+import { getFirebaseApp } from '../cloud/firebase-app.ts'
 
 const DISMISSED_CODES = new Set(['auth/popup-closed-by-user', 'auth/cancelled-popup-request'])
 const FALLBACK_NAME = 'Usuario'
 
 function toProfile(user: User): UserProfile {
-  return { name: user.displayName?.trim() || FALLBACK_NAME, photoUrl: user.photoURL }
+  return {
+    userId: user.uid,
+    name: user.displayName?.trim() || FALLBACK_NAME,
+    photoUrl: user.photoURL,
+  }
 }
 
 /** Google sign-in through Firebase Auth, using the provider's popup window. */
@@ -28,9 +32,9 @@ export class FirebaseIdentityService implements IdentityService {
   readonly available: boolean
   private readonly auth: Auth | null
 
-  constructor(config: IdentityConfig | null = readIdentityConfig()) {
-    this.available = config !== null
-    this.auth = config ? getAuth(initializeApp(config)) : null
+  constructor(app: FirebaseApp | null = getFirebaseApp()) {
+    this.available = app !== null
+    this.auth = app ? getAuth(app) : null
   }
 
   subscribe(listener: UserListener): () => void {

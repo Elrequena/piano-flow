@@ -1,5 +1,6 @@
-/** The only user data the app needs: a display name and, when available, a thumbnail. */
+/** The only user data the app needs: an id, a display name and, when available, a thumbnail. */
 export interface UserProfile {
+  userId: string
   name: string
   photoUrl: string | null
 }

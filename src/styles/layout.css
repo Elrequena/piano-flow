@@ -96,6 +96,19 @@
   padding: 6px 8px;
 }
 
+/* Not enough room for labels: header buttons keep only their icons. */
+@media (max-width: 700px) {
+  .header-actions {
+    flex: none;
+    gap: 6px;
+  }
+
+  .header-actions .load-button span,
+  .settings-toggle span {
+    display: none;
+  }
+}
+
 @media (max-width: 520px) {
   .brand {
     font-size: 1rem;
@@ -113,5 +126,29 @@
 @media (max-height: 480px) {
   :root {
     --header-h: 42px;
+  }
+}
+
+.source-badge {
+  flex: none;
+  padding: 1px 8px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  font-size: 0.7rem;
+  color: var(--text-dim);
+}
+
+.source-badge[hidden] {
+  display: none;
+}
+
+.source-badge[data-source='library'] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+@media (max-width: 520px) {
+  .source-badge {
+    display: none;
   }
 }

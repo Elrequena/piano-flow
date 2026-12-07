@@ -1,7 +1,8 @@
 import { h } from '../../utils/dom-utils.ts'
+import { ICONS } from '../../utils/icons.ts'
 import './file-loader.css'
 
-const ACCEPT = '.mid,.midi,.json'
+export const ACCEPT = '.mid,.midi,.json'
 
 type FileHandler = (file: File) => void
 
@@ -28,9 +29,9 @@ export class FileLoader {
     this.onFile = onFile
     this.button = h('button', {
       className: 'load-button',
-      text: 'Cargar canción',
-      attrs: { type: 'button' },
+      attrs: { type: 'button', title: 'Cargar canción', 'aria-label': 'Cargar canción' },
     })
+    this.button.innerHTML = `${ICONS.add}<span>Cargar canción</span>`
     headerHost.append(this.button, this.input)
 
     const chooseButton = h('button', {
