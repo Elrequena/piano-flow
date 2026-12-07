@@ -55,3 +55,58 @@ export function getReadableTextColor(background: string): string {
   const luminance = 0.2126 * r + 0.7152 * g + 0.0722 * b
   return luminance > 0.35 ? DARK_TEXT : LIGHT_TEXT
 }
+
+export const CONTRAST_LIGHT = '#FFFFFF'
+export const CONTRAST_DARK = '#111827'
+/** Tile area behind translucent colors. */
+const TILE_BACKDROP = '#0b0f19'
+
+type Rgb = readonly [number, number, number]
+
+/** Parses #rgb, #rgba, #rrggbb and #rrggbbaa; alpha is composited over `backdrop`. */
+function parseHexColor(value: string, backdrop: Rgb): Rgb | null {
+  const match = /^#([0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i.exec(value.trim())
+  if (!match) return null
+  let hex = match[1]
+  if (hex.length <= 4) hex = [...hex].map((c) => c + c).join('')
+  const channels = [0, 2, 4].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  const alpha = hex.length === 8 ? parseInt(hex.slice(6, 8), 16) / 255 : 1
+  return channels.map((c, i) => c * alpha + backdrop[i] * (1 - alpha)) as unknown as Rgb
+}
+
+function relativeLuminance([r, g, b]: Rgb): number {
+  const [lr, lg, lb] = [r, g, b].map((channel) => {
+    const value = channel / 255
+    return value <= 0.03928 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
+  })
+  return 0.2126 * lr + 0.7152 * lg + 0.0722 * lb
+}
+
+/** WCAG contrast ratio between two luminances (1 to 21). */
+function contrastRatio(a: number, b: number): number {
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05)
+}
+
+const LIGHT_LUMINANCE = 1
+const DARK_LUMINANCE = relativeLuminance([0x11, 0x18, 0x27])
+const contrastCache = new Map<string, string>()
+
+/**
+ * White or dark (#111827), whichever has the higher WCAG contrast against `fill`.
+ * Results are cached per color string, so a changed octave color is picked up
+ * automatically and the render loop never recomputes it.
+ */
+export function getContrastColor(fill: string): string {
+  const cached = contrastCache.get(fill)
+  if (cached) return cached
+  const backdrop = parseHexColor(TILE_BACKDROP, [0, 0, 0]) as Rgb
+  const rgb = parseHexColor(fill, backdrop)
+  const result =
+    !rgb ||
+    contrastRatio(relativeLuminance(rgb), LIGHT_LUMINANCE) >=
+      contrastRatio(relativeLuminance(rgb), DARK_LUMINANCE)
+      ? CONTRAST_LIGHT
+      : CONTRAST_DARK
+  contrastCache.set(fill, result)
+  return result
+}

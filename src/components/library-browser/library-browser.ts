@@ -152,13 +152,16 @@ export class LibraryBrowser {
 
   private setBusy(busy: boolean, label = ''): void {
     this.busy = busy
+    if (!busy) this.status.querySelector('.spinner')?.remove()
     this.dialog.classList.toggle('is-busy', busy)
     this.dialog.setAttribute('aria-busy', String(busy))
     if (busy) this.setStatus(label, 'info')
   }
 
   private setStatus(text: string, kind: StatusKind): void {
-    this.status.textContent = text
+    this.status.replaceChildren()
+    if (this.busy && text) this.status.append(h('span', { className: 'spinner' }), ' ')
+    this.status.append(text)
     this.status.dataset.kind = kind
     this.status.setAttribute('role', kind === 'error' ? 'alert' : 'status')
   }

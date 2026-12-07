@@ -65,6 +65,7 @@ export function serializeSong(song: Song): Record<string, unknown> {
       channel: note.channel,
       track: note.track,
     })),
+    ...(song.trackNames ? { trackNames: song.trackNames } : {}),
   }
 }
 

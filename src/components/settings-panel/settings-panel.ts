@@ -65,6 +65,9 @@ export class SettingsPanel {
       step: '1',
     },
   })
+  private readonly handsInput = h('input', { attrs: { type: 'checkbox', checked: '' } })
+  private readonly handsRow: HTMLElement
+  private onHandsChange: (enabled: boolean) => void = () => {}
   private readonly loopInput = h('input', { attrs: { type: 'checkbox' } })
   /** Container where the app mounts the octave-range control. */
   readonly rangeHost = h('div', { className: 'range-host' })
@@ -95,6 +98,9 @@ export class SettingsPanel {
     this.accountSection.hidden = !accountActions.available
     this.setUser(null)
     this.buildOptions()
+    this.handsRow = switchRow('Distinguir manos', this.handsInput)
+    this.handsRow.hidden = true
+    this.handsInput.addEventListener('change', () => this.onHandsChange(this.handsInput.checked))
 
     const colorGrid = h('div', { className: 'color-grid' })
     for (let octave = MIN_OCTAVE; octave <= MAX_OCTAVE; octave++) {
@@ -152,6 +158,7 @@ export class SettingsPanel {
         'Reproducción',
         switchRow('Repetir en bucle', this.loopInput, ICONS.loop),
         labeled('Segundos al avanzar / retroceder', this.rewindInput, 'switch-row'),
+        this.handsRow,
       ),
       section('Teclado y registro', this.rangeHost),
       section('Colores por octava', colorGrid),
@@ -179,6 +186,13 @@ export class SettingsPanel {
   setSettings(settings: AppSettings): void {
     this.settings = settings
     this.syncFields()
+  }
+
+  /** The switch exists only for songs whose hands were identified; it starts on. */
+  setHands(available: boolean, onChange: (enabled: boolean) => void): void {
+    this.handsRow.hidden = !available
+    this.handsInput.checked = true
+    this.onHandsChange = onChange
   }
 
   /** Shows the sign-in button, or the user's name and thumbnail once signed in. */

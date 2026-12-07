@@ -1,5 +1,5 @@
 import type { MidiNote } from '../models/midi-note.ts'
-import { createSong, SongImportError, type Song } from '../models/song.ts'
+import { createSong, SongImportError, type HandTracks, type Song } from '../models/song.ts'
 
 export const SONG_JSON_VERSION = 1
 
@@ -38,7 +38,30 @@ export function parseSongJson(text: string, fallbackName: string): Song {
     tempo: isFiniteNumber(data.tempo) ? data.tempo : undefined,
     duration: isFiniteNumber(data.duration) ? data.duration : undefined,
     notes,
+    trackNames: parseTrackNames(data.trackNames),
+    hands: parseHands(data.hands),
   })
+}
+
+/** Optional field: ignored when malformed. */
+function parseTrackNames(raw: unknown): Record<number, string> | undefined {
+  if (!isRecord(raw)) return undefined
+  const names: Record<number, string> = {}
+  for (const [key, value] of Object.entries(raw)) {
+    const index = Number(key)
+    if (isNonNegativeInteger(index) && typeof value === 'string') names[index] = value
+  }
+  return Object.keys(names).length > 0 ? names : undefined
+}
+
+/** Legacy optional field (songs saved before track names): anything malformed or incomplete is ignored, never an import error. */
+function parseHands(raw: unknown): HandTracks | undefined {
+  if (!isRecord(raw) || !Array.isArray(raw.right) || !Array.isArray(raw.left)) return undefined
+  const { right, left } = raw
+  if (right.length === 0 || left.length === 0) return undefined
+  if (![...right, ...left].every(isNonNegativeInteger)) return undefined
+  if (right.some((track) => left.includes(track))) return undefined
+  return { right: [...(right as number[])], left: [...(left as number[])] }
 }
 
 function readJson(text: string): unknown {

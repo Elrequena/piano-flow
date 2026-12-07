@@ -1,7 +1,8 @@
 import type { AppSettings } from '../../models/app-settings.ts'
 import type { MidiNote } from '../../models/midi-note.ts'
+import type { Hand } from '../../services/hand-detection.ts'
 import type { NoteIndex } from '../../services/note-index.ts'
-import { getOctaveColor, getReadableTextColor } from '../../utils/color-utils.ts'
+import { getContrastColor, getOctaveColor, getReadableTextColor } from '../../utils/color-utils.ts'
 import { getContext2d, observeCanvasSize, type CanvasSize } from '../../utils/dom-utils.ts'
 import {
   createKeyboardLayout,
@@ -29,6 +30,11 @@ const BACKGROUND = '#0b0f19'
 const GRID_LINE = 'rgba(255, 255, 255, 0.05)'
 const OCTAVE_LINE = 'rgba(255, 255, 255, 0.14)'
 const HIT_LINE = '#ffffff'
+/** Hand borders: right is solid and discreet, left is dashed and heavier. */
+const HAND_BORDER: Record<Hand, { width: number; dash: number[] }> = {
+  right: { width: 2, dash: [] },
+  left: { width: 3, dash: [6, 4] },
+}
 
 export class PianoRoll {
   private readonly canvas: HTMLCanvasElement
@@ -36,6 +42,8 @@ export class PianoRoll {
   private readonly stopObserving: () => void
   private settings: AppSettings | null = null
   private index: NoteIndex | null = null
+  /** Track -> hand for the loaded song; null when hands are not distinguished. */
+  private hands: ReadonlyMap<number, Hand> | null = null
   private layout: KeyboardLayout | null = null
   private labels: string[] = []
   private size: CanvasSize = { width: 1, height: 1, dpr: 1 }
@@ -72,6 +80,12 @@ export class PianoRoll {
 
   setSong(index: NoteIndex | null): void {
     this.index = index
+    this.render()
+  }
+
+  /** Pass null to draw tiles without hand borders. */
+  setHands(hands: ReadonlyMap<number, Hand> | null): void {
+    this.hands = hands
     this.render()
   }
 
@@ -172,7 +186,38 @@ export class PianoRoll {
       context.lineWidth = 1.5
       context.stroke()
     }
+    const hand = this.hands?.get(note.track)
+    if (hand) this.drawHandBorder(hand, color, x, top, width, noteHeight - NOTE_INSET)
     this.drawLabel(note.pitch, color, x, width, top, bottom)
+  }
+
+  /** Border drawn inside the tile, so tile size and position never change. */
+  private drawHandBorder(
+    hand: Hand,
+    fill: string,
+    x: number,
+    y: number,
+    width: number,
+    height: number,
+  ): void {
+    const { width: lineWidth, dash } = HAND_BORDER[hand]
+    // Too small to show a border without hiding the octave color.
+    if (width <= lineWidth * 2 || height <= lineWidth * 2) return
+    const { context } = this
+    const half = lineWidth / 2
+    context.strokeStyle = getContrastColor(fill)
+    context.lineWidth = lineWidth
+    context.setLineDash(dash)
+    context.beginPath()
+    context.roundRect(
+      x + half,
+      y + half,
+      width - lineWidth,
+      height - lineWidth,
+      Math.max(0, Math.min(4, width / 3) - half),
+    )
+    context.stroke()
+    context.setLineDash([])
   }
 
   private drawLabel(

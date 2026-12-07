@@ -90,6 +90,12 @@
   color: var(--text-dim);
 }
 
+.library-status {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
 .library-status[data-kind='success'] {
   color: var(--accent);
 }

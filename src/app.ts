@@ -16,6 +16,7 @@ import {
   type UserProfile,
 } from './services/identity-service.ts'
 import { LibraryError } from './services/library-service.ts'
+import { createHandLookup } from './services/hand-detection.ts'
 import { createNoteIndex } from './services/note-index.ts'
 import { PlaybackEngine } from './services/playback-engine.ts'
 import {
@@ -66,6 +67,13 @@ export class App {
     className: 'load-button',
     attrs: { type: 'button', hidden: '', title: 'Biblioteca', 'aria-label': 'Biblioteca' },
   })
+  private readonly loadingLabel = h('span')
+  private readonly loadingOverlay = h(
+    'div',
+    { className: 'loading-overlay', attrs: { role: 'status', hidden: '' } },
+    h('span', { className: 'spinner' }),
+    this.loadingLabel,
+  )
   private readonly dock = h('div', { className: 'dock' })
   private readonly rollHost = h('div', { className: 'roll-wrap' })
   private readonly workspace = h('main', { className: 'workspace' })
@@ -163,6 +171,7 @@ export class App {
       if (this.cloud) void this.libraryBrowser?.open(this.cloud.library)
     })
 
+    this.rollHost.append(this.loadingOverlay)
     this.roll = new PianoRoll(this.rollHost)
     this.controls = new PlaybackControls(this.rollHost, this.engine)
     this.keyboard = new PianoKeyboard(this.dock)
@@ -232,8 +241,14 @@ export class App {
     }
   }
 
+  private setLoading(label: string | null): void {
+    this.loadingOverlay.hidden = label === null
+    this.loadingLabel.textContent = label ?? ''
+  }
+
   private async openFile(file: File): Promise<void> {
     let song: Song
+    this.setLoading(`Cargando ${file.name}…`)
     try {
       song = await importSongFile(file)
     } catch (error) {
@@ -242,6 +257,8 @@ export class App {
         error instanceof SongImportError ? error.message : 'No se pudo leer el archivo.'
       this.toast?.show(`${file.name}: ${message}`, 'error')
       return
+    } finally {
+      this.setLoading(null)
     }
     this.showSong(song, { type: 'local' })
   }
@@ -322,7 +339,13 @@ export class App {
   private async openLibrarySong(songId: string): Promise<void> {
     const cloud = this.cloud
     if (!cloud) throw new LibraryError('failed', 'Inicia sesión para abrir tu biblioteca.')
-    const song = await cloud.library.openSong(songId)
+    this.setLoading('Abriendo canción…')
+    let song: Song
+    try {
+      song = await cloud.library.openSong(songId)
+    } finally {
+      this.setLoading(null)
+    }
     if (this.cloud === cloud) this.showSong(song, { type: 'library', songId })
   }
 
@@ -348,6 +371,11 @@ export class App {
     this.roll?.setLoopPeriod(this.engine.loopPeriod)
     this.roll?.setSong(index)
     this.keyboard?.setSong(index)
+    const hands = createHandLookup(song.hands)
+    this.roll?.setHands(hands)
+    this.settingsPanel?.setHands(hands !== null, (enabled) =>
+      this.roll?.setHands(enabled ? hands : null),
+    )
     this.updateSongUi()
     this.fileLoader?.showEmptyState(false)
     this.lastPosition = -1
