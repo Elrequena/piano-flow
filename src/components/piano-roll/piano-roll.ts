@@ -2,7 +2,7 @@ import type { AppSettings } from '../../models/app-settings.ts'
 import type { MidiNote } from '../../models/midi-note.ts'
 import type { Hand } from '../../services/hand-detection.ts'
 import type { NoteIndex } from '../../services/note-index.ts'
-import { getContrastColor, getOctaveColor, getReadableTextColor } from '../../utils/color-utils.ts'
+import { CONTRAST_DARK, CONTRAST_LIGHT, getContrastColor, getOctaveColor, getReadableTextColor } from '../../utils/color-utils.ts'
 import { getContext2d, observeCanvasSize, type CanvasSize } from '../../utils/dom-utils.ts'
 import {
   createKeyboardLayout,
@@ -30,10 +30,14 @@ const BACKGROUND = '#0b0f19'
 const GRID_LINE = 'rgba(255, 255, 255, 0.05)'
 const OCTAVE_LINE = 'rgba(255, 255, 255, 0.14)'
 const HIT_LINE = '#ffffff'
-/** Hand borders: right is solid and discreet, left is dashed and heavier. */
-const HAND_BORDER: Record<Hand, { width: number; dash: number[] }> = {
-  right: { width: 2, dash: [] },
-  left: { width: 3, dash: [6, 4] },
+
+/**
+ * Left-hand colors for a tile: `stripe` is whichever of light/dark contrasts best with the fill,
+ * `accent` is the opposite. The outline and the label always share `accent`.
+ */
+function getLeftHandColors(fill: string): { stripe: string; accent: string } {
+  const stripe = getContrastColor(fill)
+  return { stripe, accent: stripe === CONTRAST_LIGHT ? CONTRAST_DARK : CONTRAST_LIGHT }
 }
 
 export class PianoRoll {
@@ -44,6 +48,7 @@ export class PianoRoll {
   private index: NoteIndex | null = null
   /** Track -> hand for the loaded song; null when hands are not distinguished. */
   private hands: ReadonlyMap<number, Hand> | null = null
+  private handFilter: 'both' | Hand = 'both'
   private layout: KeyboardLayout | null = null
   private labels: string[] = []
   private size: CanvasSize = { width: 1, height: 1, dpr: 1 }
@@ -86,6 +91,12 @@ export class PianoRoll {
   /** Pass null to draw tiles without hand borders. */
   setHands(hands: ReadonlyMap<number, Hand> | null): void {
     this.hands = hands
+    this.render()
+  }
+
+  /** Which hand's tiles are drawn; only has an effect while hands are distinguished. */
+  setHandFilter(filter: 'both' | Hand): void {
+    this.handFilter = filter
     this.render()
   }
 
@@ -167,6 +178,8 @@ export class PianoRoll {
     const { context, layout } = this
     const key = layout && getKeyGeometry(layout, note.pitch)
     if (!key) return
+    const hand = this.hands?.get(note.track)
+    if (hand && this.handFilter !== 'both' && hand !== this.handFilter) return
 
     const bottom = this.size.height - (note.start + offset - this.position) * pixelsPerSecond
     const minHeight =
@@ -177,47 +190,49 @@ export class PianoRoll {
     const width = Math.max(1, key.width - NOTE_INSET * 2)
     const color = getOctaveColor(settings.octaveColors, getOctave(note.pitch))
 
-    context.fillStyle = color
+    const height = noteHeight - NOTE_INSET
     context.beginPath()
-    context.roundRect(x, top, width, noteHeight - NOTE_INSET, Math.min(4, width / 3))
+    context.roundRect(x, top, width, height, Math.min(4, width / 3))
+    context.fillStyle = color
     context.fill()
     if (key.isBlack) {
       context.strokeStyle = BACKGROUND
       context.lineWidth = 1.5
       context.stroke()
     }
-    const hand = this.hands?.get(note.track)
-    if (hand) this.drawHandBorder(hand, color, x, top, width, noteHeight - NOTE_INSET)
-    this.drawLabel(note.pitch, color, x, width, top, bottom)
+    if (hand === 'left') this.drawLeftHandMark(color, x, top, width, height)
+    this.drawLabel(note.pitch, color, x, width, top, bottom, hand === 'left')
   }
 
-  /** Border drawn inside the tile, so tile size and position never change. */
-  private drawHandBorder(
-    hand: Hand,
-    fill: string,
-    x: number,
-    y: number,
-    width: number,
-    height: number,
-  ): void {
-    const { width: lineWidth, dash } = HAND_BORDER[hand]
-    // Too small to show a border without hiding the octave color.
-    if (width <= lineWidth * 2 || height <= lineWidth * 2) return
+  /**
+   * Left hand: diagonal stripes in whichever of light/dark contrasts best with the tile's color,
+   * plus an inner outline in the opposite one, so they hold up with any octave color. The right hand is never marked.
+   */
+  private drawLeftHandMark(fill: string, x: number, y: number, width: number, height: number): void {
     const { context } = this
-    const half = lineWidth / 2
-    context.strokeStyle = getContrastColor(fill)
-    context.lineWidth = lineWidth
-    context.setLineDash(dash)
+    const radius = Math.min(4, width / 3)
+    const { stripe, accent } = getLeftHandColors(fill)
+    context.save()
     context.beginPath()
-    context.roundRect(
-      x + half,
-      y + half,
-      width - lineWidth,
-      height - lineWidth,
-      Math.max(0, Math.min(4, width / 3) - half),
-    )
+    context.roundRect(x, y, width, height, radius)
+    context.clip()
+    context.strokeStyle = stripe
+    context.globalAlpha = 0.75
+    context.lineWidth = 2.5
+    context.beginPath()
+    for (let d = -height; d < width; d += 7) {
+      context.moveTo(x + d, y + height)
+      context.lineTo(x + d + height, y)
+    }
     context.stroke()
-    context.setLineDash([])
+    context.restore()
+    if (width > 4 && height > 4) {
+      context.beginPath()
+      context.roundRect(x + 1, y + 1, width - 2, height - 2, Math.max(0, radius - 1))
+      context.strokeStyle = accent
+      context.lineWidth = 2
+      context.stroke()
+    }
   }
 
   private drawLabel(
@@ -227,6 +242,7 @@ export class PianoRoll {
     width: number,
     top: number,
     bottom: number,
+    leftHand = false,
   ): void {
     const visibleTop = Math.max(top, 0)
     const visibleBottom = Math.min(bottom, this.size.height)
@@ -236,8 +252,18 @@ export class PianoRoll {
     context.font = `600 ${Math.min(12, Math.floor(width * 0.55))}px system-ui, sans-serif`
     context.textAlign = 'center'
     context.textBaseline = 'alphabetic'
-    context.fillStyle = getReadableTextColor(color)
-    context.fillText(this.labels[pitch], x + width / 2, visibleBottom - 5, width)
+    const textX = x + width / 2
+    const textY = visibleBottom - 5
+    if (leftHand) {
+      // Label and outline share `accent`; the halo is the stripe color so it reads over them.
+      const { stripe, accent } = getLeftHandColors(color)
+      context.lineJoin = 'round'
+      context.lineWidth = 3.5
+      context.strokeStyle = stripe
+      context.strokeText(this.labels[pitch], textX, textY, width)
+      context.fillStyle = accent
+    } else context.fillStyle = getReadableTextColor(color)
+    context.fillText(this.labels[pitch], textX, textY, width)
   }
 
   private drawHitLine(): void {

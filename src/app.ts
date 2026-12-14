@@ -373,8 +373,11 @@ export class App {
     this.keyboard?.setSong(index)
     const hands = createHandLookup(song.hands)
     this.roll?.setHands(hands)
-    this.settingsPanel?.setHands(hands !== null, (enabled) =>
-      this.roll?.setHands(enabled ? hands : null),
+    this.roll?.setHandFilter('both')
+    this.settingsPanel?.setHands(
+      hands !== null,
+      (enabled) => this.roll?.setHands(enabled ? hands : null),
+      (filter) => this.roll?.setHandFilter(filter),
     )
     this.updateSongUi()
     this.fileLoader?.showEmptyState(false)

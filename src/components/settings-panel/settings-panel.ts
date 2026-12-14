@@ -9,12 +9,14 @@ import {
 } from '../../models/app-settings.ts'
 import { getOctaveColor } from '../../utils/color-utils.ts'
 import { h } from '../../utils/dom-utils.ts'
-import { ICONS } from '../../utils/icons.ts'
+import { HAND_ICONS, ICONS } from '../../utils/icons.ts'
 import type { UserProfile } from '../../services/identity-service.ts'
 import { SOLFEGE_NAMES } from '../../utils/note-utils.ts'
 import './settings-panel.css'
 
 type SettingsChange = (next: AppSettings) => void
+
+export type HandFilter = 'both' | 'right' | 'left'
 
 export interface AccountActions {
   /** When false the account section is not shown at all. */
@@ -68,6 +70,12 @@ export class SettingsPanel {
   private readonly handsInput = h('input', { attrs: { type: 'checkbox', checked: '' } })
   private readonly handsRow: HTMLElement
   private onHandsChange: (enabled: boolean) => void = () => {}
+  private onHandFilterChange: (filter: HandFilter) => void = () => {}
+  private readonly handFilter = h('div', {
+    className: 'hand-variants',
+    attrs: { role: 'group', 'aria-label': 'Manos visibles' },
+  })
+  private readonly handFilterButtons = new Map<HandFilter, HTMLButtonElement[]>()
   private readonly loopInput = h('input', { attrs: { type: 'checkbox' } })
   /** Container where the app mounts the octave-range control. */
   readonly rangeHost = h('div', { className: 'range-host' })
@@ -98,9 +106,18 @@ export class SettingsPanel {
     this.accountSection.hidden = !accountActions.available
     this.setUser(null)
     this.buildOptions()
-    this.handsRow = switchRow('Distinguir manos', this.handsInput)
+    this.handsRow = h(
+      'div',
+      { className: 'hands-block' },
+      switchRow('Distinguir manos', this.handsInput),
+      this.handFilter,
+    )
     this.handsRow.hidden = true
-    this.handsInput.addEventListener('change', () => this.onHandsChange(this.handsInput.checked))
+    this.buildHandFilter()
+    this.handsInput.addEventListener('change', () => {
+      this.handFilter.hidden = !this.handsInput.checked
+      this.onHandsChange(this.handsInput.checked)
+    })
 
     const colorGrid = h('div', { className: 'color-grid' })
     for (let octave = MIN_OCTAVE; octave <= MAX_OCTAVE; octave++) {
@@ -189,10 +206,52 @@ export class SettingsPanel {
   }
 
   /** The switch exists only for songs whose hands were identified; it starts on. */
-  setHands(available: boolean, onChange: (enabled: boolean) => void): void {
+  setHands(
+    available: boolean,
+    onChange: (enabled: boolean) => void,
+    onFilterChange: (filter: HandFilter) => void,
+  ): void {
     this.handsRow.hidden = !available
     this.handsInput.checked = true
+    this.handFilter.hidden = false
     this.onHandsChange = onChange
+    this.onHandFilterChange = onFilterChange
+    this.selectHandFilter('both')
+  }
+
+  private buildHandFilter(): void {
+    const options: ReadonlyArray<{ value: HandFilter; label: string }> = [
+      { value: 'left', label: 'Solo mano izquierda' },
+      { value: 'both', label: 'Ambas manos' },
+      { value: 'right', label: 'Solo mano derecha' },
+    ]
+    {
+      const row = h('div', { className: 'hand-filter' })
+      for (const option of options) {
+        const button = h('button', {
+          className: 'hand-filter-button',
+          attrs: { type: 'button', 'aria-label': option.label, title: option.label },
+        })
+        button.innerHTML = HAND_ICONS[option.value]
+        button.addEventListener('click', () => {
+          this.selectHandFilter(option.value)
+          this.onHandFilterChange(option.value)
+        })
+        this.handFilterButtons.set(option.value, [
+          ...(this.handFilterButtons.get(option.value) ?? []),
+          button,
+        ])
+        row.append(button)
+      }
+      this.handFilter.append(row)
+    }
+    this.selectHandFilter('both')
+  }
+
+  private selectHandFilter(selected: HandFilter): void {
+    for (const [value, buttons] of this.handFilterButtons) {
+      for (const button of buttons) button.setAttribute('aria-pressed', String(value === selected))
+    }
   }
 
   /** Shows the sign-in button, or the user's name and thumbnail once signed in. */

@@ -30,3 +30,27 @@ export const ICONS = {
     '<path d="M19 6.4 17.6 5 12 10.6 6.4 5 5 6.4 10.6 12 5 17.6 6.4 19 12 13.4 17.6 19 19 17.6 13.4 12z"/>',
   ),
 } as const
+
+export interface HandIconSet {
+  left: string
+  both: string
+  right: string
+}
+
+/** An outlined right hand seen from the back (thumb on the left); spans x 2.2 to 18.3. */
+const HAND =
+  '<g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">' +
+  '<path d="M9 21c-3 0-4.3-2-4.8-4.2L3 12.8a1.3 1.3 0 0 1 2.2-1.2L7 14V6a1.3 1.3 0 0 1 2.6 0v5-7.5a1.3 1.3 0 0 1 2.6 0V11V4.5a1.3 1.3 0 0 1 2.6 0V11V7a1.3 1.3 0 0 1 2.6 0v8.2c0 3.4-2 5.8-5.4 5.8z"/></g>'
+
+/**
+ * Left / both / right icons. The thumbs point inward, as if the hands rested on the keys.
+ * "Both" is drawn on a wider canvas so its two hands keep the single-hand size and height.
+ */
+export const HAND_ICONS: HandIconSet = {
+  right: svg(`<g transform="translate(1.7 0)">${HAND}</g>`),
+  left: svg(`<g transform="translate(22.3 0) scale(-1 1)">${HAND}</g>`),
+  both:
+    '<svg viewBox="0 0 36 24" width="36" height="24" fill="currentColor" aria-hidden="true">' +
+    `<g transform="translate(17.3 0)">${HAND}</g>` +
+    `<g transform="translate(18.7 0) scale(-1 1)">${HAND}</g></svg>`,
+}
